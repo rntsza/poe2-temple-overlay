@@ -1,0 +1,1 @@
+{"name":"poe2-temple-overlay","version":"0.1.0","private":true,"description":"Local Windows companion for Atziri Temple Assistant","main":"main.cjs","scripts":{"start":"electron .","test":"node --test test/*.test.cjs","check":"node --check main.cjs && node --check preload.cjs && node --check control.js && node --check overlay.js"},"devDependencies":{"electron":"45.8.2"}}

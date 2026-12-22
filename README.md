@@ -1,0 +1,35 @@
+# PoE2 Temple Overlay (local/private)
+
+Aplicativo pessoal para Windows. Não é uma ferramenta oficial da GGG. Sem repositório remoto, sem publicação, sem copiar ou redistribuir o código do Atziri Temple Assistant. A janela do planejador abre o site original https://ex3ma1.github.io/atziri-temple-assistant/ em uma sessão isolada, não a conta ou navegador habitual.
+
+## Executar
+
+```powershell
+npm install
+npm start
+```
+
+Ou clique em Abrir-Temple-Overlay.cmd.
+
+## Uso
+
+1. Abra o PoE 2 em Windowed ou Windowed Fullscreen (borderless), com a console do templo aberta. Use Ctrl+Shift+T, ou configure outro atalho na janela de controle. A captura só é realizada quando esse botão/atalho é acionado; o aplicativo não captura a área de trabalho e não lê memória do jogo.
+2. Revise o import do planejador (salas, cartas, medalhões e células laranja). Confirme o import no planejador e selecione Farming ou Boss Rush. Clique em Gerar / ler plano na janela de controle; são mostradas a carta e a posição, na ordem recomendada. A sugestão usa o algoritmo do site original.
+3. Janela lateral mostra o planejador completo. Painel transparente ajusta a opacidade da janela. Para as marcações sobre o jogo, calibre A9, I9 e A1 no print local, escolhendo os centros das células conforme as coordenadas exibidas no navegador. A calibração é salva somente para a mesma resolução da captura e dimensões da janela.
+4. Clique em Marcações no jogo e volte ao jogo. O overlay é click-through, não efetua cliques e desaparece quando o jogo perde foco ou muda de tamanho. Use Ocultar marcas para desligar. Recapture após alterar o templo.
+
+A geometria é uma projeção de três pontos; pode precisar de ajuste se mudar a escala da interface ou a disposição do tabuleiro. Não há estimativa inventada de posições quando não há plano válido. As marcações são congeladas até uma nova captura/plano.
+
+## Segurança
+
+A captura usa apenas a janela com título exato Path of Exile 2 e processo/handle de janela verificados. Não há captura de tela inteira, armazenamento de imagens pelo wrapper, telemetria, injeção no jogo ou automação de gameplay. A imagem é mantida em memória e entregue ao mecanismo de importação por imagem do planejador; nenhum clipboard global é alterado. O planejador remoto roda sandboxed, sem Node.js, sem IPC próprio, sem acesso a outras janelas, sem pop-ups, downloads ou permissões de mídia/clipboard. Requisições são restritas a GET de recursos estáticos do site, sem query; o site pode carregar os ícones necessários à análise. A sessão do planejador mantém apenas seu próprio estado/cache local; o site é de terceiros e o código dele não foi auditado integralmente. Não inserir informações sensíveis. É necessária internet para inicializar o planejador.
+
+## Testes
+```powershell
+npm run check
+npm test
+.\node_modules\.bin\electron.cmd . --selftest
+```
+
+O selftest usa imagem e cartas sintéticas em perfil separado, verifica import/recomendação e identifica a janela do jogo sem capturar pixels. A captura real, alinhamento e reconhecimento do templo devem ser validados com o jogo aberto pelo próprio usuário.
+
