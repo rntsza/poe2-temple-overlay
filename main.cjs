@@ -79,13 +79,26 @@ async function makeCapture(){
  });
  await captureWindow.loadFile('capture.html');
 }
-async function getGame(){
+const detectionMessages={
+ not_found:'Janela do PoE 2 não encontrada. Abra o jogo em Windowed ou Windowed Fullscreen (borderless).',
+ minimized:'O PoE 2 está minimizado. Restaure a janela e capture novamente.',
+ unrecognized_process:'Janela do PoE 2 encontrada, mas o processo não foi reconhecido. Informe a versão do launcher (Steam, Epic ou próprio).',
+ access_denied:'O Windows não permitiu verificar o processo do jogo.',
+ invalid_bounds:'O Windows não retornou as dimensões da janela do jogo.',
+ multiple_windows:'Mais de uma janela do PoE 2 encontrada. Deixe a janela desejada em primeiro plano e use o atalho.',
+ enumeration_failed:'Falha ao consultar as janelas do Windows.',
+ helper_failed:'O detector não conseguiu iniciar. Confira se o antivírus bloqueou game-window.exe.',
+ invalid_result:'O detector retornou dados inválidos; captura cancelada.'
+};
+async function detectGame(){
  try{
-  const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
-  const {stdout}=await run(ps,['-NoLogo','-NoProfile','-NonInteractive','-File',path.join(__dirname,'game-window.ps1')],{windowsHide:true,timeout:7000,maxBuffer:65536});
-  const g=JSON.parse(stdout.trim());return eligible(g)?g:null;
- }catch{return null;}
+  const {stdout}=await run(path.join(__dirname,'game-window.exe'),[],{windowsHide:true,timeout:5000,maxBuffer:16384});
+  const result=JSON.parse(stdout.trim());
+  if(result.status==='ok')return eligible(result.game)?result:{status:'invalid_result'};
+  return Object.hasOwn(detectionMessages,result.status)?{status:result.status}:{status:'invalid_result'};
+ }catch{return {status:'helper_failed'};}
 }
+async function getGame(){const result=await detectGame();return result.status==='ok'?result.game:null;}
 async function assertPlanner(){
  await loadedPlannerPromise;
  if(!plannerReady||!planner||planner.webContents.isDestroyed()||planner.webContents.getURL().split('#')[0]!==URL)throw new Error('Planejador original indisponível. Abra a internet e reinicie o aplicativo.');
@@ -143,8 +156,9 @@ async function takeCapture(){
  publish({status:'Capturando janela do PoE 2',notice:'Somente a janela verificada do jogo.'});
  try{
    await assertPlanner();
-   const target=await getGame();
-   if(!target)throw new Error('Abra o Path of Exile 2 em janela ou borderless. Nenhuma outra janela será capturada.');
+   const detection=await detectGame();
+   if(detection.status!=='ok')throw new Error(detectionMessages[detection.status]);
+   const target=detection.game;
    const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});
    const source=selectSource(sources,target);
    if(!source)throw new Error('A janela do jogo não foi identificada com segurança; nenhuma captura foi feita.');
@@ -261,12 +275,15 @@ async function syntheticCheck(){
    assert.ok(frame.width>0&&frame.height>0&&frame.image.startsWith('data:image/png;base64,'),'Fixture capture not returned');
    console.log('SELFTEST single-window capture pipeline: OK (only artificial fixture)');
  }finally{activeSource=null;fixture.destroy();}
- const target=await getGame();
+ const detection=await detectGame();
+ assert.notEqual(detection.status,'helper_failed','Native detector failed to start');
+ assert.notEqual(detection.status,'invalid_result','Native detector returned invalid data');
+ const target=detection.game;
  if(target){
    const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});
    assert.ok(selectSource(sources,target),'Game window handle could not be matched with capture source');
    console.log('SELFTEST verified PoE2-specific capture source: OK (no pixels captured)');
- }else console.log('SELFTEST game detection: no PoE2 window; live capture not tested');
+ }else console.log('SELFTEST game detection: '+detection.status+'; live capture not tested');
  await planner.webContents.executeJavaScript('document.querySelector("[role=dialog] button[aria-label=Close]")?.click()');
  await new Promise(r=>setTimeout(r,200));
  for(let i=0;i<6;i++){

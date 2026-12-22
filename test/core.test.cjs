@@ -19,3 +19,5 @@ test('auto alinha tabuleiro por polígonos reconhecidos, sem chutar posições',
  assert.equal(calibrationFromPreview(cells,polygons.slice(1),1024,576),null);
 });
 
+
+test('accepts known launcher executable variants but not other games or apps',()=>{for(const process of ['PathOfExileSteam','PathOfExile_x64Steam','PathOfExile2','PathOfExile2_x64_Steam','PathOfExileEGS','PathOfExile2_EGS'])assert.ok(eligible({...game,process}),process);for(const process of ['PathOfExileSteamHelper','PathOfExileLauncher','notepad','chrome'])assert.equal(eligible({...game,process}),false,process);});

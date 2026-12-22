@@ -1,5 +1,5 @@
 const TITLE = /^Path of Exile 2$/i;
-const PROCESS = /^PathOfExile(?:2)?(?:_x64)?(?:Steam|EGS)?$/i;
+const PROCESS = /^PathOfExile(?:2)?(?:_x64)?(?:_?(?:Steam|EGS))?$/i;
 function eligible(game) {
   return Boolean(game && TITLE.test(game.title || '') && PROCESS.test(game.process || '') &&
     Number.isSafeInteger(game.handle) && game.handle > 0 && game.width > 0 && game.height > 0 && !game.minimized);
