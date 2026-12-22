@@ -3,9 +3,12 @@ let current={}, points=[];
 function render(s) {
   const changed=current.captureId!==s.captureId||JSON.stringify(current.calibration)!==JSON.stringify(s.calibration);
   current=s;
+  $('settings').hidden=!s.settingsOpen;
+  $('toggleSettings').setAttribute('aria-expanded',String(Boolean(s.settingsOpen)));
+  for(const id of ['side','transparent','markers'])$(id).setAttribute('aria-pressed',String(s.mode===id));
   if(changed) points=s.calibration||[];
   $('status').textContent=s.status;
-  $('notice').textContent=s.notice||'';
+  $('notice').textContent=s.notice||''; $('notice').title=s.notice||'';
   $('shortcut').value=s.shortcut;
   $('opacity').value=s.opacity;
   $('opacityValue').value=s.opacity+'%';
@@ -20,7 +23,7 @@ function drawPoints(){
 async function action(fn){try{const s=await fn();if(s)render(s);}catch(e){$('notice').textContent=e.message||String(e);}}
 $('capture').onclick=()=>action(()=>temple.capture());
 $('plan').onclick=()=>action(()=>temple.plan());
-$('showPlanner').onclick=()=>action(()=>temple.showPlanner());
+$('toggleSettings').onclick=()=>action(()=>temple.toggleSettings());
 $('saveShortcut').onclick=()=>action(()=>temple.setShortcut($('shortcut').value));
 $('opacity').oninput=()=>{$('opacityValue').value=$('opacity').value+'%';action(()=>temple.setOpacity(Number($('opacity').value)));};
 $('side').onclick=()=>action(()=>temple.setMode('side'));

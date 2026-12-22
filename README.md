@@ -1,6 +1,6 @@
 # PoE2 Temple Overlay (local/private)
 
-Aplicativo pessoal para Windows. Não é uma ferramenta oficial da GGG. Sem repositório remoto, sem publicação, sem copiar ou redistribuir o código do Atziri Temple Assistant. A janela do planejador abre o site original https://ex3ma1.github.io/atziri-temple-assistant/ em uma sessão isolada, não a conta ou navegador habitual.
+Aplicativo pessoal para Windows. Não é uma ferramenta oficial da GGG. Sem repositório remoto, sem publicação, sem copiar ou redistribuir o código do Atziri Temple Assistant. O painel integrado abre o site original https://ex3ma1.github.io/atziri-temple-assistant/ em uma sessão isolada, não a conta ou navegador habitual.
 
 ## Executar
 
@@ -13,9 +13,9 @@ Ou clique em Abrir-Temple-Overlay.cmd.
 
 ## Uso
 
-1. Abra o PoE 2 em Windowed ou Windowed Fullscreen (borderless), com a console do templo aberta. Use Ctrl+Shift+T, ou configure outro atalho na janela de controle. A captura só é realizada quando esse botão/atalho é acionado; o aplicativo não captura a área de trabalho e não lê memória do jogo.
+1. Abra o PoE 2 em Windowed ou Windowed Fullscreen (borderless), com a console do templo aberta. Use Ctrl+Shift+T, ou configure outro atalho na seção Configurações. A captura só é realizada quando esse botão/atalho é acionado; o aplicativo não captura a área de trabalho e não lê memória do jogo.
 2. Revise o import do planejador (salas, cartas, medalhões e células laranja). Confirme o import no planejador e selecione Farming ou Boss Rush. Ao confirmar a importação, o plano é gerado automaticamente; são mostradas a carta e a posição, na ordem recomendada. A sugestão usa o algoritmo do site original.
-3. Janela lateral mostra o planejador completo. Painel transparente ajusta a opacidade da janela. As marcações sobre o jogo usam alinhamento automático a partir dos polígonos reconhecidos. Se o alinhamento não for consistente, calibre A9, I9 e A1 no print local, escolhendo os centros das células conforme as coordenadas exibidas no navegador. A calibração é salva somente para a mesma resolução da captura e dimensões da janela.
+3. O planejador e a barra de controles ficam na mesma janela. Abra Configurações para mudar a opacidade, alterar o atalho ou calibrar; o modo Normal mostra a janela opaca e Transparente reduz sua opacidade. As marcações sobre o jogo usam alinhamento automático a partir dos polígonos reconhecidos. Se o alinhamento não for consistente, calibre A9, I9 e A1 no print local, escolhendo os centros das células conforme as coordenadas exibidas no painel integrado. A calibração é salva somente para a mesma resolução da captura e dimensões da janela.
 4. O modo Marcações no jogo é padrão. Volte ao jogo após confirmar o import. O overlay é click-through, não efetua cliques e desaparece quando o jogo perde foco ou muda de tamanho. Use Ocultar marcas para desligar. Recapture após alterar o templo.
 
 A geometria é uma projeção de três pontos; pode precisar de ajuste se mudar a escala da interface ou a disposição do tabuleiro. Não há estimativa inventada de posições quando não há plano válido. As marcações são congeladas até uma nova captura/plano.

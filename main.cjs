@@ -1,4 +1,4 @@
-const {app,BrowserWindow,desktopCapturer,globalShortcut,ipcMain,session,screen}=require('electron');
+const {app,BrowserWindow,WebContentsView,desktopCapturer,globalShortcut,ipcMain,session,screen}=require('electron');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const fs=require('node:fs');
@@ -12,7 +12,11 @@ const roomIds='garrison commander armoury smithy generator spymaster legion_barr
 const allowedAssets=new Set(roomIds.map(id=>BASE+'rooms/'+id+'.webp'));
 const prefs={shortcut:'Control+Shift+T',opacity:85,calibration:[],size:null};
 let control,planner,overlay,captureWindow,activeSource,game,monitor,capturing=false,privacyLocked=false,plannerReady=false,loadedPlannerPromise;
-let state={status:'Pronto',notice:'',captureId:0,image:null,steps:[],importAccepted:false,mode:'markers',...prefs};
+let settingsOpen=false;
+const toolbarHeight=112;
+const sidebarWidth=360;
+function layoutPlanner(){if(!control||control.isDestroyed()||!planner||planner.webContents.isDestroyed())return;const [width,height]=control.getContentSize();const x=settingsOpen?sidebarWidth:0;planner.setBounds({x,y:toolbarHeight,width:Math.max(1,width-x),height:Math.max(1,height-toolbarHeight)});}
+let state={settingsOpen,status:'Pronto',notice:'',captureId:0,image:null,steps:[],importAccepted:false,mode:'markers',...prefs};
 const settingsPath=()=>path.join(app.getPath('userData'),'settings.json');
 function loadPrefs(){try{const p=JSON.parse(fs.readFileSync(settingsPath(),'utf8'));prefs.shortcut=normalizeShortcut(p.shortcut)||prefs.shortcut;prefs.opacity=Number.isFinite(p.opacity)?Math.max(25,Math.min(100,p.opacity)):85;if(validCalibration(p.calibration)&&typeof p.size==='string'){prefs.calibration=p.calibration;prefs.size=p.size;}}catch{}}
 function savePrefs(){fs.mkdirSync(app.getPath('userData'),{recursive:true});fs.writeFileSync(settingsPath(),JSON.stringify(prefs,null,2));}
@@ -21,9 +25,10 @@ function secureLocal(extra={}){return {contextIsolation:true,sandbox:true,nodeIn
 function lockWindow(window){window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());}
 function makeControl(){
  const bounds=screen.getPrimaryDisplay().workArea;
- control=new BrowserWindow({title:'PoE2 Temple Overlay',width:610,height:Math.min(930,bounds.height),minWidth:480,minHeight:560,backgroundColor:'#141719',autoHideMenuBar:true,webPreferences:secureLocal()});
+ control=new BrowserWindow({title:'PoE2 Temple Overlay',width:Math.min(1320,bounds.width),height:Math.min(930,bounds.height),minWidth:800,minHeight:480,backgroundColor:'#141719',autoHideMenuBar:true,webPreferences:secureLocal()});
  control.removeMenu();lockWindow(control);control.loadFile('control.html');
- control.on('closed',()=>{control=null;app.quit();});
+ control.on('resize',layoutPlanner);
+ control.on('closed',()=>{if(planner&&!planner.webContents.isDestroyed())planner.webContents.close();planner=null;control=null;app.quit();});
 }
 function preparePlannerSession(){
  const ses=session.fromPartition('persist:original-temple-planner');
@@ -46,16 +51,14 @@ function preparePlannerSession(){
  return ses;
 }
 function makePlanner(ses){
- const area=screen.getPrimaryDisplay().workArea;
- const width=Math.min(1320,area.width),height=Math.min(900,area.height);
- planner=new BrowserWindow({title:'Atziri Temple Assistant — Local Overlay',width,height,x:Math.round(area.x+area.width-width),y:area.y,show:false,alwaysOnTop:true,backgroundColor:'#1b2021',autoHideMenuBar:true,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
- planner.removeMenu();
+ planner=new WebContentsView({webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
+ control.contentView.addChildView(planner);
+ layoutPlanner();
  planner.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  const allowNavigation=(e,url)=>{try{const u=new globalThis.URL(url);if(u.origin!==origin||u.pathname!==BASE||privacyLocked)e.preventDefault();}catch{e.preventDefault();}};
  planner.webContents.on('will-navigate',allowNavigation);planner.webContents.on('will-redirect',allowNavigation);
  planner.webContents.on('did-finish-load',()=>{plannerReady=true;publish({status:'Planejador carregado'});});
- planner.on('close',e=>{if(!quitting){e.preventDefault();planner.hide();}});
- loadedPlannerPromise=planner.loadURL(URL).catch(err=>{plannerReady=false;publish({status:'Erro ao abrir planejador',notice:err.message});});
+ loadedPlannerPromise=planner.webContents.loadURL(URL).catch(err=>{plannerReady=false;publish({status:'Erro ao abrir planejador',notice:err.message});});
 }
 let quitting=false;
 function makeOverlay(){
@@ -85,11 +88,11 @@ async function getGame(){
 }
 async function assertPlanner(){
  await loadedPlannerPromise;
- if(!plannerReady||!planner||planner.isDestroyed()||planner.webContents.getURL().split('#')[0]!==URL)throw new Error('Planejador original indisponível. Abra a internet e reinicie o aplicativo.');
+ if(!plannerReady||!planner||planner.webContents.isDestroyed()||planner.webContents.getURL().split('#')[0]!==URL)throw new Error('Planejador original indisponível. Abra a internet e reinicie o aplicativo.');
  for(let i=0;i<40;i++){if(await planner.webContents.executeJavaScript('Boolean(document.querySelector(".board"))'))return;await new Promise(r=>setTimeout(r,250));}
  throw new Error('Interface do planejador ainda não carregou.');
 }
-function showPlanner(){if(planner&&!planner.isDestroyed()){planner.show();planner.focus();}return state;}
+function showPlanner(){if(control&&!control.isDestroyed()){control.show();control.focus();}return state;}
 async function submitImage(image){
  await assertPlanner();
  if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('Imagem inválida');
@@ -154,8 +157,7 @@ async function takeCapture(){
    const c=prefs.size===size?prefs.calibration:[];
    publish({status:'Captura recebida',image:frame.image,captureId:state.captureId+1,steps:[],importAccepted:false,calibration:c,size,notice:'Confira o reconhecimento no planejador. Depois confirme o import e gere o plano.'});
    await submitImage(frame.image); void watchImport(state.captureId);
-   if(state.mode!=='markers')showPlanner();
-   else planner.show();
+   showPlanner();
  }catch(e){publish({status:'Captura não concluída',notice:e.message});}
  finally{capturing=false;}
  return state;
@@ -215,15 +217,24 @@ function setupIPC(){
  handler('capture:one',takeCapture);
  handler('plan:read',readPlan);
  handler('shortcut:set',value=>{if(registerShortcut(value)){savePrefs();return publish({notice:'Atalho salvo: '+prefs.shortcut});}return publish({notice:'Atalho inválido ou já utilizado por outro aplicativo.'});});
- handler('opacity:set',value=>{if(!Number.isFinite(value))return state;prefs.opacity=Math.max(25,Math.min(100,value));if(state.mode==='transparent')planner.setOpacity(prefs.opacity/100);if(overlay&&!overlay.isDestroyed())overlay.setOpacity(prefs.opacity/100);savePrefs();return publish();});
+ handler('opacity:set',value=>{if(!Number.isFinite(value))return state;prefs.opacity=Math.max(25,Math.min(100,value));if(state.mode==='transparent')control.setOpacity(prefs.opacity/100);if(overlay&&!overlay.isDestroyed())overlay.setOpacity(prefs.opacity/100);savePrefs();return publish();});
  handler('calibration:set',value=>{if(!Array.isArray(value)||value.length===0){prefs.calibration=[];prefs.size=null;savePrefs();hideOverlay();return publish({calibration:[],notice:'Selecione os três pontos novamente.'});}if(!validCalibration(value)||!state.size)return publish({calibration:[],notice:'Calibração inválida. Confira os três cantos do tabuleiro e tente de novo.'});prefs.calibration=value;prefs.size=state.size;savePrefs();publish({calibration:value,notice:'Calibração salva para esta resolução.'});if(state.mode==='markers'&&state.steps.length)void showMarkers();return state;});
- handler('mode:set',async mode=>{if(!['side','transparent','markers'].includes(mode))return state;hideOverlay();publish({mode});if(mode==='markers'){if(!state.steps.length)await readPlan();else await showMarkers();}else{planner.setOpacity(mode==='transparent'?prefs.opacity/100:1);showPlanner();}return state;});
+ handler('mode:set',async mode=>{if(!['side','transparent','markers'].includes(mode))return state;hideOverlay();control.setAlwaysOnTop(mode==='transparent');control.setOpacity(mode==='transparent'?prefs.opacity/100:1);publish({mode});if(mode==='markers'){if(!state.steps.length)await readPlan();else await showMarkers();}else{showPlanner();}return state;});
+ handler('settings:toggle',()=>{settingsOpen=!settingsOpen;layoutPlanner();return publish({settingsOpen});});
  handler('planner:show',()=>{showPlanner();return state;});
  handler('markers:hide',()=>{hideOverlay();return publish({notice:'Marcações ocultas.'});});
 }
 async function syntheticCheck(){
  const assert=require('node:assert/strict');
  await assertPlanner();
+ await new Promise(resolve=>{if(control.webContents.isLoading())control.webContents.once('did-finish-load',resolve);else resolve();});
+ assert.ok(control.contentView.children.includes(planner),'Planner not embedded in control');
+ const [w,h]=control.getContentSize();
+ assert.deepEqual(planner.getBounds(),{x:0,y:toolbarHeight,width:w,height:h-toolbarHeight});
+ settingsOpen=true;layoutPlanner();assert.equal(planner.getBounds().x,sidebarWidth);
+ settingsOpen=false;layoutPlanner();
+ assert.equal(await planner.webContents.executeJavaScript('typeof window.temple'),'undefined','Remote planner got local IPC');
+ console.log('SELFTEST unified window layout and isolated planner: OK');
  const image=await control.webContents.executeJavaScript('(()=>{const c=document.createElement("canvas");c.width=128;c.height=72;const x=c.getContext("2d");x.fillStyle="#325740";x.fillRect(0,0,128,72);return c.toDataURL("image/png");})()');
  await submitImage(image);
  let imported=false;

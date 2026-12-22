@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('temple',{
   setOpacity:(value)=>ipcRenderer.invoke('opacity:set',value),
   setCalibration:(value)=>ipcRenderer.invoke('calibration:set',value),
   setMode:(mode)=>ipcRenderer.invoke('mode:set',mode),
+  toggleSettings:()=>ipcRenderer.invoke('settings:toggle'),
   showPlanner:()=>ipcRenderer.invoke('planner:show'),
   hideMarkers:()=>ipcRenderer.invoke('markers:hide'),
   onState:(fn)=>ipcRenderer.on('state:changed',(_,data)=>fn(data)),
