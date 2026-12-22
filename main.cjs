@@ -67,8 +67,10 @@ async function makeCapture(){
  const capSession=session.fromPartition('temple-single-frame');
  captureWindow=new BrowserWindow({show:false,skipTaskbar:true,webPreferences:{session:capSession,sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
  lockWindow(captureWindow);
- capSession.setPermissionRequestHandler((wc,p,cb)=>cb(false));
+ capSession.setPermissionRequestHandler((wc,p,cb)=>{if(process.argv.includes('--selftest'))console.log('SELFTEST permission',p);cb(wc===captureWindow.webContents&&['media','display-capture'].includes(p)&&Boolean(activeSource));});
+ capSession.setPermissionCheckHandler((wc,p)=>wc===captureWindow.webContents&&['media','display-capture'].includes(p)&&Boolean(activeSource));
  capSession.setDisplayMediaRequestHandler((request,cb)=>{
+   if(process.argv.includes('--selftest'))console.log('SELFTEST media request',JSON.stringify({frame:request.frame?.routingId,expected:captureWindow.webContents.mainFrame.routingId,pid:request.frame?.processId,expectedPid:captureWindow.webContents.mainFrame.processId,video:request.videoRequested,audio:request.audioRequested,source:!!activeSource}));
    if(activeSource&&request.frame?.processId===captureWindow.webContents.mainFrame.processId&&request.frame?.routingId===captureWindow.webContents.mainFrame.routingId&&request.videoRequested&&!request.audioRequested){const source=activeSource;activeSource=null;cb({video:source});}
    else cb({});
  });
@@ -193,6 +195,20 @@ async function syntheticCheck(){
  if(!imported)console.log('SELFTEST DOM:',await planner.webContents.executeJavaScript('document.body.innerText.slice(0,500)'));
  assert.ok(imported,'Planner did not open import preview');
  console.log('SELFTEST planner load: OK; synthetic image import: OK; screenshot isolated from system clipboard: OK');
+ const fixture=new BrowserWindow({title:'TempleCaptureTestFixture',width:320,height:240,show:false,alwaysOnTop:true,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+ try{
+   await fixture.loadFile(path.join(__dirname,'test','fixture.html'));
+   fixture.showInactive();
+   await new Promise(r=>setTimeout(r,350));
+   const handle=Number(fixture.getNativeWindowHandle().readBigUInt64LE());
+   const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});
+   const source=sources.find(s=>s.name==='TempleCaptureTestFixture'&&Number(s.id.split(':')[1])===handle);
+   assert.ok(source,'Synthetic fixture window not found');
+   activeSource=source;
+   const frame=await captureWindow.webContents.executeJavaScript('window.captureFrame()',true);
+   assert.ok(frame.width>0&&frame.height>0&&frame.image.startsWith('data:image/png;base64,'),'Fixture capture not returned');
+   console.log('SELFTEST single-window capture pipeline: OK (only artificial fixture)');
+ }finally{activeSource=null;fixture.destroy();}
  const target=await getGame();
  if(target){
    const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});

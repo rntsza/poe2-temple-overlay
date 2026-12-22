@@ -20,6 +20,6 @@ window.captureFrame = async function () {
     for(let i=0;i<pixels.length;i+=256)if(pixels[i]+pixels[i+1]+pixels[i+2]>35)nonblack++;
     if(nonblack<10)throw new Error('Captura escura ou jogo minimizado. Use borderless.');
     return {image:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height};
-  } finally {stream?.getTracks().forEach(track=>track.stop());video.srcObject=null;}
+  } catch(e){throw new Error((e.name||'Error')+': '+(e.message||String(e)));} finally {stream?.getTracks().forEach(track=>track.stop());video.srcObject=null;}
 };
 

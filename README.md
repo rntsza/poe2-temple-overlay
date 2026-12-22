@@ -31,5 +31,6 @@ npm test
 .\node_modules\.bin\electron.cmd . --selftest
 ```
 
-O selftest usa imagem e cartas sintéticas em perfil separado, verifica import/recomendação e identifica a janela do jogo sem capturar pixels. A captura real, alinhamento e reconhecimento do templo devem ser validados com o jogo aberto pelo próprio usuário.
+O selftest usa uma janela artificial criada pelo aplicativo, imagem e cartas sintéticas em perfil separado. Valida captura de uma janela, importação, recomendações e identificação segura da janela do jogo, sem capturar pixels reais do PoE 2. A captura real, alinhamento e reconhecimento do templo devem ser validados com o jogo aberto pelo próprio usuário.
+
 
