@@ -45,5 +45,31 @@ function normalizeShortcut(s) {
   if (!mods.length || mods.some(x=>!x) || new Set(mods).size!==mods.length || !/^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4]))$/i.test(key||'')) return null;
   return [...mods,key.toUpperCase()].join('+');
 }
-module.exports={eligible,selectSource,parseCell,validCalibration,markerFor,sanitizePlan,normalizeShortcut};
+function calibrationFromPreview(cells,polygons,width,height){
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0||!Array.isArray(cells)||!Array.isArray(polygons)||cells.length<3||cells.length>81||polygons.length<cells.length)return null;
+  const samples=[];
+  for(let i=0;i<cells.length;i++){
+    const cell=parseCell(cells[i].cell);
+    const kind=cells[i].kind;
+    const poly=polygons[i];
+    if(!cell||!poly||!Array.isArray(poly.points)||poly.points.length!==4||!poly.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
+    if(!(poly.kind==='check'&&cells[i].check)&&!(poly.kind===kind||(poly.kind==='room'&&(kind==='room'||kind==='special'))))return null;
+    const xs=poly.points.map(p=>p[0]),ys=poly.points.map(p=>p[1]);
+    const cx=xs.reduce((a,b)=>a+b,0)/4,cy=ys.reduce((a,b)=>a+b,0)/4;
+    const dx=(Math.max(...xs)-Math.min(...xs))/2,dy=(Math.max(...ys)-Math.min(...ys))/2;
+    if(dx<7||dy<5||dx>width/8||dy>height/8)return null;
+    samples.push({x:cell.x,y:cell.y,cx,cy,dx,dy});
+  }
+  const average=(key)=>samples.reduce((n,s)=>n+s[key],0)/samples.length;
+  const dx=average('dx'),dy=average('dy');
+  const originX=samples.reduce((n,s)=>n+s.cx-(s.x-s.y)*dx,0)/samples.length;
+  const originY=samples.reduce((n,s)=>n+s.cy-(s.x+s.y)*dy,0)/samples.length;
+  if(samples.some(s=>Math.abs(s.dx-dx)>dx*.08||Math.abs(s.dy-dy)>dy*.08||Math.abs(s.cx-originX-(s.x-s.y)*dx)>dx*.12||Math.abs(s.cy-originY-(s.x+s.y)*dy)>dy*.12))return null;
+  if(new Set(samples.map(s=>s.x+','+s.y)).size!==samples.length)return null;
+  const c=[{x:originX/width,y:originY/height},{x:(originX+8*dx)/width,y:(originY+8*dy)/height},{x:(originX-8*dx)/width,y:(originY+8*dy)/height}];
+  return validCalibration(c)?c:null;
+}
+
+module.exports={calibrationFromPreview,eligible,selectSource,parseCell,validCalibration,markerFor,sanitizePlan,normalizeShortcut};
+
 

@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 let current={}, points=[];
 function render(s) {
-  const changed=current.captureId!==s.captureId;
+  const changed=current.captureId!==s.captureId||JSON.stringify(current.calibration)!==JSON.stringify(s.calibration);
   current=s;
   if(changed) points=s.calibration||[];
   $('status').textContent=s.status;
@@ -30,4 +30,5 @@ $('hide').onclick=()=>action(()=>temple.hideMarkers());
 $('reset').onclick=()=>{points=[];drawPoints();action(()=>temple.setCalibration([]));};
 $('preview').onclick=e=>{if(!current.image)return;if(points.length===3)points=[];const r=e.currentTarget.getBoundingClientRect();points.push({x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});drawPoints();if(points.length===3)action(()=>temple.setCalibration(points));};
 temple.onState(render);action(()=>temple.getState());
+
 
