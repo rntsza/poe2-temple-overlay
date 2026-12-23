@@ -98,4 +98,6 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the development and review wo
 
 Report security findings privately to the maintainers, using GitHub private vulnerability reporting if enabled for the repository. Do not include sensitive findings, credentials, personal information or real player screenshots in public issues or pull requests.
 
-Public visibility of this repository, when enabled, does not grant a license or permission to redistribute the original planner, game assets or other third-party materials. Respect their respective rights.
+## License
+
+The original code and documentation in this repository are licensed under the [MIT License](LICENSE). This license does not cover the externally hosted Atziri Temple Assistant, Path of Exile 2, game assets, trademarks, or other third-party components. Those remain subject to their respective owners' terms and licenses.

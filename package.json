@@ -43,6 +43,7 @@
       "game-window.exe",
       "test/fixture.html",
       "README.md",
+      "LICENSE",
       "package.json"
     ],
     "win": {
@@ -67,5 +68,6 @@
     "semver@~7.7.3": "7.8.6",
     "tar@^7.5.7": "8.2.0",
     "tar@^7.5.4": "8.2.0"
-  }
+  },
+  "license": "MIT"
 }
