@@ -30,7 +30,7 @@ test('locale pages preserve releases, credit, language selection and strict CSP'
   const html=fs.readFileSync(path.join(site,relative),'utf8');
   assert.ok(html.includes('<html lang="'+locale+'">'));
   assert.ok(html.includes('src="/language.js"'));
-  assert.ok(html.includes('href="/styles.css"'));
+  assert.match(html,/href="\/styles\.css(?:\?v=[^"]+)?"/);
   assert.ok(html.includes('href="'+(locale==='en'?'/pt-br/':'/en/')+'"'));
   assert.ok(html.includes('releases/download/v0.2.3/TempleOverlay-0.2.3-portable.exe'));
   assert.ok(html.includes('https://ex3ma1.github.io/atziri-temple-assistant/'));
