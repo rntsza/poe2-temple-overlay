@@ -1,6 +1,6 @@
 {
   "name": "poe2-temple-overlay",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Local Windows companion for Atziri Temple Assistant",
   "main": "main.cjs",

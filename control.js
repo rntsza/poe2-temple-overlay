@@ -12,8 +12,11 @@ function render(s) {
   $('shortcut').value=s.shortcut;
   $('opacity').value=s.opacity;
   $('opacityValue').value=s.opacity+'%';
-  $('steps').replaceChildren(...(s.steps||[]).map(x=>{const li=document.createElement('li');li.textContent=x.cell+' — '+x.name;return li;}));
+  $('steps').replaceChildren(...(s.steps||[]).map((x,i)=>{const li=document.createElement('li');li.textContent=x.cell+' — '+x.name;if(i<s.completedSteps)li.classList.add('done');return li;}));
+  $('next').disabled=!s.markersEnabled||!s.steps?.length||s.completedSteps>=s.steps.length;
+  $('hide').disabled=!s.markersEnabled;
   if(s.image && $('preview').src!==s.image){$('preview').src=s.image;$('preview').hidden=false;}
+  if(!s.image){$('preview').hidden=true;$('preview').removeAttribute('src');}
   drawPoints();
 }
 function drawPoints(){
@@ -29,6 +32,7 @@ $('opacity').oninput=()=>{$('opacityValue').value=$('opacity').value+'%';action(
 $('side').onclick=()=>action(()=>temple.setMode('side'));
 $('transparent').onclick=()=>action(()=>temple.setMode('transparent'));
 $('markers').onclick=()=>action(()=>temple.setMode('markers'));
+$('next').onclick=()=>action(()=>temple.nextStep());
 $('hide').onclick=()=>action(()=>temple.hideMarkers());
 $('reset').onclick=()=>{points=[];drawPoints();action(()=>temple.setCalibration([]));};
 $('preview').onclick=e=>{if(!current.image)return;if(points.length===3)points=[];const r=e.currentTarget.getBoundingClientRect();points.push({x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});drawPoints();if(points.length===3)action(()=>temple.setCalibration(points));};

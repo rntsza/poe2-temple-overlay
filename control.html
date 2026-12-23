@@ -1,11 +1,11 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'"><title>Temple Overlay</title><link rel="stylesheet" href="control.css"></head><body>
 <header>
 <div class="headline"><div><small>POE 2 · COMPANION LOCAL</small><h1>Temple Overlay</h1></div><span id="status" aria-live="polite">Iniciando.</span></div>
-<div class="toolbar"><button class="primary" id="capture">Capturar</button><button id="plan">Gerar plano</button><button id="markers" aria-pressed="true">Marcas no jogo</button><button id="hide">Ocultar</button><button id="toggleSettings" aria-expanded="false" aria-controls="settings">Configurações</button></div>
+<div class="toolbar"><button class="primary" id="capture">Capturar</button><button id="plan">Gerar plano</button><button id="markers" aria-pressed="true">Marcas no jogo</button><button id="next" title="Ctrl+Shift+Y">Próxima etapa</button><button id="hide" title="Ctrl+Shift+H">Encerrar marcas</button><button id="toggleSettings" aria-expanded="false" aria-controls="settings">Configurações</button></div>
 <p id="notice" aria-live="polite"></p>
 </header>
 <main id="settings" hidden>
-<section class="panel"><h2>Atalho</h2><div class="row"><input id="shortcut" value="Control+Shift+T" aria-label="Atalho"><button id="saveShortcut">Salvar</button></div><p>Captura somente a janela verificada do PoE 2, sob demanda.</p></section>
+<section class="panel"><h2>Atalho</h2><div class="row"><input id="shortcut" value="Control+Shift+T" aria-label="Atalho"><button id="saveShortcut">Salvar</button></div><p>Captura somente a janela verificada do PoE 2, sob demanda. Ctrl+Shift+Y confirma uma etapa; Ctrl+Shift+H encerra todas as marcações.</p></section>
 <section class="panel"><h2>Visualização</h2><div class="row"><button id="side" aria-pressed="false">Normal</button><button id="transparent" aria-pressed="false">Transparente</button></div><div class="row"><label for="opacity">Opacidade</label><input type="range" id="opacity" min="25" max="100" value="85"><output id="opacityValue">85%</output></div><p>O modo Marcas no jogo posiciona etiquetas sem interceptar cliques.</p></section>
 <section class="panel"><h2>Plano de colocação</h2><ol id="steps"></ol></section>
 <section class="panel"><h2>Calibração</h2><p>Se necessário, selecione os centros de A9, I9 e A1 no print abaixo, não no jogo.</p><button id="reset">Refazer calibração</button><div id="previewWrap"><img id="preview" alt="Captura exclusiva da janela de PoE 2" hidden><div id="dots"></div></div><p id="calibrationResult"></p></section>

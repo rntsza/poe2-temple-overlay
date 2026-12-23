@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('temple',{
   setMode:(mode)=>ipcRenderer.invoke('mode:set',mode),
   toggleSettings:()=>ipcRenderer.invoke('settings:toggle'),
   showPlanner:()=>ipcRenderer.invoke('planner:show'),
+  nextStep:()=>ipcRenderer.invoke('markers:next'),
   hideMarkers:()=>ipcRenderer.invoke('markers:hide'),
   onState:(fn)=>ipcRenderer.on('state:changed',(_,data)=>fn(data)),
   onMarkers:(fn)=>ipcRenderer.on('markers:draw',(_,data)=>fn(data))
