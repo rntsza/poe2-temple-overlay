@@ -39,11 +39,11 @@ function sanitizePlan(steps) {
   });
 }
 function normalizeShortcut(s) {
-  const parts=String(s||'').split('+');
+  const parts=String(s||'').split('+').map(p=>p.trim());
   const key=parts.pop();
-  const mods=parts.map(p=>({control:'Control',ctrl:'Control',alt:'Alt',shift:'Shift',super:'Super',commandorcontrol:'CommandOrControl'}[p.toLowerCase()]));
-  if (!mods.length || mods.some(x=>!x) || new Set(mods).size!==mods.length || !/^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4]))$/i.test(key||'')) return null;
-  return [...mods,key.toUpperCase()].join('+');
+  const mods=parts.map(p=>({control:'Control',ctrl:'Control',alt:'Alt',shift:'Shift',super:'Super',commandorcontrol:'Control',cmdorctrl:'Control'}[p.toLowerCase()]));
+  if (!mods.length || mods.some(x=>!['Control','Alt','Shift','Super'].includes(x)) || new Set(mods).size!==mods.length || !/^(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4]))$/i.test(key||'')) return null;
+  return [...['Control','Alt','Shift','Super'].filter(m=>mods.includes(m)),key.toUpperCase()].join('+');
 }
 function calibrationFromPreview(cells,polygons,width,height){
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0||!Array.isArray(cells)||!Array.isArray(polygons)||cells.length<3||cells.length>81||polygons.length<cells.length)return null;

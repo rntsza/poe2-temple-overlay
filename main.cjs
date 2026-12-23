@@ -3,27 +3,28 @@ const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const fs=require('node:fs');
 const path=require('node:path');
-const {calibrationFromPreview,eligible,selectSource,validCalibration,markerFor,sanitizePlan,normalizeShortcut}=require('./core.cjs');
+const {calibrationFromPreview,eligible,selectSource,validCalibration,markerFor,sanitizePlan}=require('./core.cjs');
+const {defaults,actions,loadShortcuts,registered,registerAction}=require('./shortcuts.cjs');
+const {language,message,errorMessage}=require('./i18n.js');
 const run=promisify(execFile);
 const URL='https://ex3ma1.github.io/atziri-temple-assistant/';
 const BASE='/atziri-temple-assistant/';
 const origin='https://ex3ma1.github.io';
 const roomIds='garrison commander armoury smithy generator spymaster legion_barracks synthflesh_lab flesh_surgeon transcendent_barracks alchemy_lab thaumaturge golem_works corruption_chamber sacrificial_chamber treasure_vault architect_chamber atziri_chamber currency_vault lineage_gems_vault augments_vault tablets_vault uniques_vault royal_access_chamber extraction_chamber terraforming_water terraforming_mountain terraforming_grass terraforming_forest terraforming_swamp terraforming_desert'.split(' ');
 const allowedAssets=new Set(roomIds.map(id=>BASE+'rooms/'+id+'.webp'));
-const prefs={shortcut:'Control+Shift+T',opacity:85,calibration:[],size:null};
+const prefs={...defaults,language:'pt-BR',opacity:85,calibration:[],size:null};
 let control,planner,overlay,captureWindow,activeSource,game,monitor,capturing=false,privacyLocked=false,plannerReady=false,loadedPlannerPromise;
 let settingsOpen=false;
 const toolbarHeight=112;
 const sidebarWidth=360;
 function layoutPlanner(){if(!control||control.isDestroyed()||!planner||planner.webContents.isDestroyed())return;const [width,height]=control.getContentSize();const x=settingsOpen?sidebarWidth:0;planner.setBounds({x,y:toolbarHeight,width:Math.max(1,width-x),height:Math.max(1,height-toolbarHeight)});}
-const nextShortcut='Control+Shift+Y';
-const finishShortcut='Control+Shift+H';
+const shortcutCallbacks={shortcut:()=>void takeCapture(),nextShortcut:()=>advanceStep(),finishShortcut:()=>finishPlan()};
 let markerEpoch=0;
-let state={settingsOpen,status:'Pronto',notice:'',captureId:0,image:null,steps:[],completedSteps:0,markersEnabled:true,importAccepted:false,mode:'markers',...prefs};
+let state={settingsOpen,status:'ready',notice:'',captureId:0,image:null,steps:[],completedSteps:0,markersEnabled:true,importAccepted:false,mode:'markers',...prefs};
 const settingsPath=()=>path.join(app.getPath('userData'),'settings.json');
-function loadPrefs(){try{const p=JSON.parse(fs.readFileSync(settingsPath(),'utf8'));prefs.shortcut=normalizeShortcut(p.shortcut)||prefs.shortcut;prefs.opacity=Number.isFinite(p.opacity)?Math.max(25,Math.min(100,p.opacity)):85;if(validCalibration(p.calibration)&&typeof p.size==='string'){prefs.calibration=p.calibration;prefs.size=p.size;}}catch{}}
+function loadPrefs(){try{const p=JSON.parse(fs.readFileSync(settingsPath(),'utf8'));Object.assign(prefs,loadShortcuts(p),{language:language(p.language)});prefs.opacity=Number.isFinite(p.opacity)?Math.max(25,Math.min(100,p.opacity)):85;if(validCalibration(p.calibration)&&typeof p.size==='string'){prefs.calibration=p.calibration;prefs.size=p.size;}}catch{}}
 function savePrefs(){fs.mkdirSync(app.getPath('userData'),{recursive:true});fs.writeFileSync(settingsPath(),JSON.stringify(prefs,null,2));}
-function publish(patch={}){Object.assign(state,patch,{shortcut:prefs.shortcut,opacity:prefs.opacity});if(control&&!control.isDestroyed())control.webContents.send('state:changed',state);return state;}
+function publish(patch={}){Object.assign(state,patch,{shortcut:prefs.shortcut,nextShortcut:prefs.nextShortcut,finishShortcut:prefs.finishShortcut,language:prefs.language,opacity:prefs.opacity});if(control&&!control.isDestroyed())control.webContents.send('state:changed',state);return state;}
 function secureLocal(extra={}){return {contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,preload:path.join(__dirname,'preload.cjs'),...extra};}
 function lockWindow(window){window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());}
 function makeControl(){
@@ -60,8 +61,8 @@ function makePlanner(ses){
  planner.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  const allowNavigation=(e,url)=>{try{const u=new globalThis.URL(url);if(u.origin!==origin||u.pathname!==BASE||privacyLocked)e.preventDefault();}catch{e.preventDefault();}};
  planner.webContents.on('will-navigate',allowNavigation);planner.webContents.on('will-redirect',allowNavigation);
- planner.webContents.on('did-finish-load',()=>{plannerReady=true;publish({status:'Planejador carregado'});});
- loadedPlannerPromise=planner.webContents.loadURL(URL).catch(err=>{plannerReady=false;publish({status:'Erro ao abrir planejador',notice:err.message});});
+ planner.webContents.on('did-finish-load',()=>{plannerReady=true;publish({status:'plannerLoaded'});});
+ loadedPlannerPromise=planner.webContents.loadURL(URL).catch(err=>{plannerReady=false;publish({status:'plannerError',notice:errorMessage(err)});});
 }
 let quitting=false;
 function makeOverlay(){
@@ -82,17 +83,7 @@ async function makeCapture(){
  });
  await captureWindow.loadFile('capture.html');
 }
-const detectionMessages={
- not_found:'Janela do PoE 2 não encontrada. Abra o jogo em Windowed ou Windowed Fullscreen (borderless).',
- minimized:'O PoE 2 está minimizado. Restaure a janela e capture novamente.',
- unrecognized_process:'Janela do PoE 2 encontrada, mas o processo não foi reconhecido. Informe a versão do launcher (Steam, Epic ou próprio).',
- access_denied:'O Windows não permitiu verificar o processo do jogo.',
- invalid_bounds:'O Windows não retornou as dimensões da janela do jogo.',
- multiple_windows:'Mais de uma janela do PoE 2 encontrada. Deixe a janela desejada em primeiro plano e use o atalho.',
- enumeration_failed:'Falha ao consultar as janelas do Windows.',
- helper_failed:'O detector não conseguiu iniciar. Confira se o antivírus bloqueou game-window.exe.',
- invalid_result:'O detector retornou dados inválidos; captura cancelada.'
-};
+const detectionMessages=Object.fromEntries(['not_found','minimized','unrecognized_process','access_denied','invalid_bounds','multiple_windows','enumeration_failed','helper_failed','invalid_result'].map(key=>[key,key]));
 async function detectGame(){
  try{
   const {stdout}=await run(path.join(__dirname,'game-window.exe'),[],{windowsHide:true,timeout:5000,maxBuffer:16384});
@@ -104,22 +95,22 @@ async function detectGame(){
 async function getGame(){const result=await detectGame();return result.status==='ok'?result.game:null;}
 async function assertPlanner(){
  await loadedPlannerPromise;
- if(!plannerReady||!planner||planner.webContents.isDestroyed()||planner.webContents.getURL().split('#')[0]!==URL)throw new Error('Planejador original indisponível. Abra a internet e reinicie o aplicativo.');
+ if(!plannerReady||!planner||planner.webContents.isDestroyed()||planner.webContents.getURL().split('#')[0]!==URL)throw new Error('plannerUnavailable');
  for(let i=0;i<40;i++){if(await planner.webContents.executeJavaScript('Boolean(document.querySelector(".board"))'))return;await new Promise(r=>setTimeout(r,250));}
- throw new Error('Interface do planejador ainda não carregou.');
+ throw new Error('plannerLoading');
 }
 function showPlanner(){if(control&&!control.isDestroyed()){control.show();control.focus();}return state;}
 async function submitImage(image){
  await assertPlanner();
- if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('Imagem inválida');
+ if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image))throw new Error('invalidImage');
  privacyLocked=true;
  await planner.webContents.executeJavaScript('(()=>{if(window.__templeOverlayListener)window.removeEventListener("click",window.__templeOverlayListener,true);window.__templeOverlayAccepted=false;window.__templeOverlayGeometry=null;window.__templeOverlayListener=e=>{const b=e.target.closest?.("[role=dialog] button.new-temple");if(b&&!b.disabled){window.__templeOverlayAccepted=true;window.__templeOverlayGeometry='+geometryScript+';}};window.addEventListener("click",window.__templeOverlayListener,true);})()');
  const script='(async()=>{const image='+JSON.stringify(image)+';const bytes=Uint8Array.from(atob(image.split(",")[1]),c=>c.charCodeAt(0));const file=new File([bytes],"temple.png",{type:"image/png"});const dt=new DataTransfer();dt.items.add(file);window.dispatchEvent(new ClipboardEvent("paste",{clipboardData:dt,bubbles:true,cancelable:true}));return true;})()';
  return planner.webContents.executeJavaScript(script,true);
 }
 function hideOverlay(){markerEpoch++;if(monitor){clearInterval(monitor);monitor=null;}if(overlay&&!overlay.isDestroyed()){overlay.hide();overlay.webContents.send('markers:draw',[]);}}
-function finishPlan(){hideOverlay();return publish({markersEnabled:false,status:'Plano encerrado',notice:'Marcações encerradas. Capture novamente para um novo plano.'});}
-function advanceStep(lookup=getGame){if(!state.markersEnabled||!state.steps.length||state.completedSteps>=state.steps.length)return state;const completedSteps=state.completedSteps+1;if(completedSteps===state.steps.length){publish({completedSteps});return finishPlan();}publish({completedSteps,status:'Etapa '+completedSteps+' de '+state.steps.length+' concluída'});if(state.mode==='markers')void showMarkers(lookup);return state;}
+function finishPlan(){hideOverlay();return publish({markersEnabled:false,status:'finished',notice:'finishedNotice'});}
+function advanceStep(lookup=getGame){if(!state.markersEnabled||!state.steps.length||state.completedSteps>=state.steps.length)return state;const completedSteps=state.completedSteps+1;if(completedSteps===state.steps.length){publish({completedSteps});return finishPlan();}publish({completedSteps,status:message('stepDone',{done:completedSteps,total:state.steps.length})});if(state.mode==='markers')void showMarkers(lookup);return state;}
 let watchedCapture=0;
 let readingPlan=null;
 const geometryScript='(()=>{const image=document.querySelector(".shot-frame img");const svg=document.querySelector(".shot-frame svg");const preview=document.querySelector(".shot-preview");if(!image||!svg||!preview||preview.hidden||!image.naturalWidth)return null;const cells=Array.from(preview.querySelectorAll("[role=gridcell]")).filter(e=>!e.classList.contains("kind-empty")||e.classList.contains("unverified")).map(e=>({cell:(e.getAttribute("aria-label")||"").split(":")[0],kind:Array.from(e.classList).find(c=>c.startsWith("kind-"))?.slice(5),check:e.classList.contains("unverified")}));const polygons=Array.from(svg.querySelectorAll("polygon.ov")).map(e=>({kind:Array.from(e.classList).find(c=>c!=="ov"),points:(e.getAttribute("points")||"").trim().split(/\\s+/).map(p=>p.split(",").map(Number))}));return {cells,polygons,width:image.naturalWidth,height:image.naturalHeight};})()';
@@ -135,7 +126,7 @@ async function watchImport(id){
      if(info.accepted){
        const d=info.geometry;
        const c=d&&calibrationFromPreview(d.cells,d.polygons,d.width,d.height);
-       publish({importAccepted:true,...(c?{calibration:c}:{}),notice:c?'Tabuleiro alinhado automaticamente. Gerando plano.':'Import confirmado. Gerando plano; calibre se necessário.'});
+       publish({importAccepted:true,...(c?{calibration:c}:{}),notice:c?'alignedGenerating':'importGenerating'});
        await readPlan();
        return;
      }
@@ -145,10 +136,10 @@ async function watchImport(id){
        if(watchedCapture!==id||state.captureId!==id||quitting)return;
        const c=data&&calibrationFromPreview(data.cells,data.polygons,data.width,data.height);
        if(c&&JSON.stringify(c)!==JSON.stringify(state.calibration)){
-         publish({calibration:c,notice:'Tabuleiro alinhado automaticamente. Confira e confirme a importação.'});
+         publish({calibration:c,notice:'alignedConfirm'});
        }
      }else if(sawImport){
-       publish({calibration:[],importAccepted:false,notice:'Importação cancelada. Capture novamente para marcar o jogo.'});
+       publish({calibration:[],importAccepted:false,notice:'importCancelled'});
        
        return;
      }
@@ -162,7 +153,7 @@ async function takeCapture(){
  capturing=true;hideOverlay();
  const captureId=state.captureId+1;
  watchedCapture=0;
- publish({captureId,image:null,steps:[],completedSteps:0,markersEnabled:true,importAccepted:false,calibration:[],status:'Capturando janela do PoE 2',notice:'Somente a janela verificada do jogo.'});
+ publish({captureId,image:null,steps:[],completedSteps:0,markersEnabled:true,importAccepted:false,calibration:[],status:'capturing',notice:'verifiedWindow'});
  try{
    await assertPlanner();
    const detection=await detectGame();
@@ -170,18 +161,18 @@ async function takeCapture(){
    const target=detection.game;
    const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});
    const source=selectSource(sources,target);
-   if(!source)throw new Error('A janela do jogo não foi identificada com segurança; nenhuma captura foi feita.');
+   if(!source)throw new Error('unsafeSource');
    activeSource=source;
    let frame;
    try{frame=await captureWindow.webContents.executeJavaScript('window.captureFrame()',true);}finally{activeSource=null;}
-   if(!frame?.image||!frame.width||!frame.height)throw new Error('A captura não retornou uma imagem.');
+   if(!frame?.image||!frame.width||!frame.height)throw new Error('noFrame');
    game=target;
    const size=frame.width+'x'+frame.height+'@'+target.width+'x'+target.height;
    const c=prefs.size===size?prefs.calibration:[];
-   publish({status:'Captura recebida',image:frame.image,captureId,steps:[],importAccepted:false,calibration:c,size,notice:'Confira o reconhecimento no planejador. Depois confirme o import e gere o plano.'});
+   publish({status:'captured',image:frame.image,captureId,steps:[],importAccepted:false,calibration:c,size,notice:'reviewImport'});
    await submitImage(frame.image); void watchImport(state.captureId);
    showPlanner();
- }catch(e){publish({status:'Captura não concluída',notice:e.message});}
+ }catch(e){publish({status:'captureFailed',notice:errorMessage(e)});}
  finally{capturing=false;}
  return state;
 }
@@ -193,7 +184,7 @@ async function readPlan(){
   await assertPlanner();
   if(captureId!==state.captureId||quitting)return state;
   const result=await planner.webContents.executeJavaScript('(()=>{const modal=document.querySelector(".shot-frame");if(modal)return {pending:true};const button=document.querySelector("button.plan-all");if(button&&!button.disabled&&!document.querySelector(".hand-plan .plan-steps"))button.click();return {pending:false};})()');
-  if(result.pending)throw new Error('Confirme a importação no planejador antes de gerar o plano.');
+  if(result.pending)throw new Error('confirmImport');
   let plan=[];
   for(let i=0;i<24;i++){
     if(captureId!==state.captureId||quitting)return state;
@@ -203,19 +194,19 @@ async function readPlan(){
   }
   if(captureId!==state.captureId||quitting)return state;
   const steps=sanitizePlan(plan);
-  if(!steps.length)throw new Error('O planejador não retornou posições. Confira as cartas e o perfil de farm ou Boss Rush.');
+  if(!steps.length)throw new Error('noPlan');
   const same=JSON.stringify(steps)===JSON.stringify(state.steps);
   const completedSteps=same?Math.min(state.completedSteps,steps.length):0;
-  publish({steps,completedSteps,status:state.markersEnabled?'Plano recebido':'Plano encerrado',notice:state.markersEnabled?'Siga os números na ordem. Ctrl+Shift+Y: próxima etapa. Ctrl+Shift+H: encerrar.':'Marcações encerradas. Capture novamente para um novo plano.'});
+  publish({steps,completedSteps,status:state.markersEnabled?'planReceived':'finished',notice:state.markersEnabled?'planGuide':'finishedNotice'});
   if(state.mode==='markers'&&state.markersEnabled)await showMarkers();
- }catch(e){if(captureId===state.captureId)publish({notice:e.message});}finally{if(readingPlan===captureId)readingPlan=null;}
+ }catch(e){if(captureId===state.captureId)publish({notice:errorMessage(e)});}finally{if(readingPlan===captureId)readingPlan=null;}
  return state;
 }
 async function showMarkers(lookup=getGame){
  hideOverlay();
  const epoch=markerEpoch;
  if(!state.markersEnabled||state.completedSteps>=state.steps.length&&state.steps.length)return;
- if(!game||!state.importAccepted||!state.steps.length||!validCalibration(state.calibration)){publish({notice:'Capture, confirme o templo, gere o plano e calibre A9, I9, A1 antes de marcar no jogo.'});return;}
+ if(!game||!state.importAccepted||!state.steps.length||!validCalibration(state.calibration)){publish({notice:'needCalibration'});return;}
  const marks=state.steps.slice(state.completedSteps).map(s=>markerFor(s,state.calibration)).filter(Boolean);
  const target=game;
  if(!marks.length)return;
@@ -236,24 +227,23 @@ async function showMarkers(lookup=getGame){
   }finally{updating=false;}
  }
  monitor=setInterval(()=>void pump(),1300);await pump();
- if(epoch===markerEpoch)publish({notice:'Ctrl+Shift+Y: próxima etapa. Ctrl+Shift+H: encerrar. As marcas somem ao trocar de janela.'});
+ if(epoch===markerEpoch)publish({notice:'markGuide'});
 }
-function registerShortcut(value){
- const normalized=normalizeShortcut(value);
- if(!normalized||[nextShortcut,finishShortcut].includes(normalized))return false;
- if(globalShortcut.isRegistered(normalized))return normalized===prefs.shortcut;
- if(!globalShortcut.register(normalized,()=>void takeCapture()))return false;
- if(normalized!==prefs.shortcut&&globalShortcut.isRegistered(prefs.shortcut))globalShortcut.unregister(prefs.shortcut);
- prefs.shortcut=normalized;return true;
+function shortcutAvailability(){return registered(globalShortcut,prefs);}
+function setShortcut(action,value){
+ if(!registerAction(globalShortcut,prefs,shortcutCallbacks,action,value))return publish({notice:'shortcutInvalid'});
+ savePrefs();
+ return publish({notice:message('shortcutSaved',{value:prefs[action]}),unavailableShortcuts:shortcutAvailability()});
 }
-function handler(name,fn){ipcMain.handle(name,(evt,...args)=>{if(evt.sender!==control?.webContents)throw new Error('Origem não autorizada');return fn(...args);});}
+function handler(name,fn){ipcMain.handle(name,(evt,...args)=>{if(evt.sender!==control?.webContents)throw new Error('unauthorized');return fn(...args);});}
 function setupIPC(){
  handler('state:get',()=>state);
  handler('capture:one',takeCapture);
  handler('plan:read',readPlan);
- handler('shortcut:set',value=>{if(registerShortcut(value)){savePrefs();return publish({notice:'Atalho salvo: '+prefs.shortcut});}return publish({notice:'Atalho inválido ou já utilizado por outro aplicativo.'});});
+ handler('shortcut:set',setShortcut);
+ handler('language:set',value=>{if(!['pt-BR','en'].includes(value))return state;prefs.language=value;savePrefs();return publish();});
  handler('opacity:set',value=>{if(!Number.isFinite(value))return state;prefs.opacity=Math.max(25,Math.min(100,value));if(state.mode==='transparent')control.setOpacity(prefs.opacity/100);if(overlay&&!overlay.isDestroyed())overlay.setOpacity(prefs.opacity/100);savePrefs();return publish();});
- handler('calibration:set',value=>{if(!Array.isArray(value)||value.length===0){prefs.calibration=[];prefs.size=null;savePrefs();hideOverlay();return publish({calibration:[],notice:'Selecione os três pontos novamente.'});}if(!validCalibration(value)||!state.size)return publish({calibration:[],notice:'Calibração inválida. Confira os três cantos do tabuleiro e tente de novo.'});prefs.calibration=value;prefs.size=state.size;savePrefs();publish({calibration:value,notice:'Calibração salva para esta resolução.'});if(state.mode==='markers'&&state.steps.length)void showMarkers();return state;});
+ handler('calibration:set',value=>{if(!Array.isArray(value)||value.length===0){prefs.calibration=[];prefs.size=null;savePrefs();hideOverlay();return publish({calibration:[],notice:'selectCalibration'});}if(!validCalibration(value)||!state.size)return publish({calibration:[],notice:'invalidCalibration'});prefs.calibration=value;prefs.size=state.size;savePrefs();publish({calibration:value,notice:'calibrationSaved'});if(state.mode==='markers'&&state.steps.length)void showMarkers();return state;});
  handler('mode:set',async mode=>{if(!['side','transparent','markers'].includes(mode))return state;hideOverlay();control.setAlwaysOnTop(mode==='transparent');control.setOpacity(mode==='transparent'?prefs.opacity/100:1);publish({mode});if(mode==='markers'){if(!state.steps.length)await readPlan();else await showMarkers();}else{showPlanner();}return state;});
  handler('settings:toggle',()=>{settingsOpen=!settingsOpen;layoutPlanner();return publish({settingsOpen});});
  handler('planner:show',()=>{showPlanner();return state;});
@@ -271,6 +261,36 @@ async function syntheticCheck(){
  settingsOpen=false;layoutPlanner();
  assert.equal(await planner.webContents.executeJavaScript('typeof window.temple'),'undefined','Remote planner got local IPC');
  console.log('SELFTEST unified window layout and isolated planner: OK');
+ const ui=control.webContents;
+ await ui.executeJavaScript('document.getElementById("toggleSettings").click()');
+ await new Promise(r=>setTimeout(r,100));
+ await ui.executeJavaScript('(()=>{const s=document.getElementById("language");s.value="en";s.dispatchEvent(new Event("change"));})()');
+ await new Promise(r=>setTimeout(r,150));
+ assert.equal(prefs.language,'en');
+ assert.equal(await ui.executeJavaScript('document.documentElement.lang'), 'en');
+ assert.equal(await ui.executeJavaScript('document.getElementById("hide").textContent'),'Finish & clear markers');
+ assert.equal(await ui.executeJavaScript('document.getElementById("finishShortcut").value'),'Ctrl+Shift+H');
+ assert.equal(JSON.parse(fs.readFileSync(settingsPath(),'utf8')).language,'en');
+ const selected=await planner.webContents.executeJavaScript('Array.from(document.querySelectorAll("select,button")).filter(e=>/language|idioma|english|portugu/i.test([e.getAttribute("aria-label"),e.title,e.tagName==="SELECT"?e.innerText:""].join(" "))).map(e=>({tag:e.tagName,label:e.getAttribute("aria-label"),title:e.title,options:e.tagName==="SELECT"?e.innerText:""}))');
+ console.log('SELFTEST original planner language controls:',JSON.stringify(selected));
+ for(const [action,key] of [['shortcut','Control+Alt+Shift+F22'],['nextShortcut','Control+Alt+Shift+F23'],['finishShortcut','Control+Alt+Shift+F24']]){
+  const saved=await ui.executeJavaScript('window.temple.setShortcut('+JSON.stringify(action)+','+JSON.stringify(key)+')');
+  assert.equal(saved[action],key);
+  assert.equal(globalShortcut.isRegistered(key),true);
+ }
+ const rejected=await ui.executeJavaScript('window.temple.setShortcut("nextShortcut","Shift+Alt+Control+F24")');
+ assert.equal(rejected.nextShortcut,'Control+Alt+Shift+F23');
+ assert.equal(rejected.notice,'shortcutInvalid');
+ const savedPrefs=JSON.parse(fs.readFileSync(settingsPath(),'utf8'));
+ assert.equal(savedPrefs.shortcut,'Control+Alt+Shift+F22');
+ assert.equal(savedPrefs.nextShortcut,'Control+Alt+Shift+F23');
+ assert.equal(savedPrefs.finishShortcut,'Control+Alt+Shift+F24');
+ await ui.executeJavaScript('window.temple.setLanguage("pt-BR")');
+ await new Promise(r=>setTimeout(r,100));
+ assert.equal(await ui.executeJavaScript('document.getElementById("hide").textContent'),'Encerrar e remover marcas');
+ assert.equal(await ui.executeJavaScript('document.documentElement.lang'),'pt-BR');
+ await ui.executeJavaScript('window.temple.toggleSettings()');
+ console.log('SELFTEST configurable shortcuts, conflict rejection, persistence and bilingual UI: OK');
  const image=await control.webContents.executeJavaScript('(()=>{const c=document.createElement("canvas");c.width=128;c.height=72;const x=c.getContext("2d");x.fillStyle="#325740";x.fillRect(0,0,128,72);return c.toDataURL("image/png");})()');
  await submitImage(image);
  let imported=false;
@@ -359,12 +379,8 @@ else{
    const selftest=process.argv.includes('--selftest');
    loadPrefs();state={...state,...prefs};
    setupIPC();makeControl();const ses=preparePlannerSession();makePlanner(ses);await Promise.all([makeOverlay(),makeCapture()]);
-   const shortcut=prefs.shortcut;
-   const unavailable=[];
-   if(!selftest&&!globalShortcut.register(shortcut,()=>void takeCapture()))unavailable.push(shortcut);
-   if(!selftest&&!globalShortcut.register(nextShortcut,()=>advanceStep()))unavailable.push(nextShortcut);
-   if(!selftest&&!globalShortcut.register(finishShortcut,finishPlan))unavailable.push(finishShortcut);
-   if(unavailable.length)publish({notice:'Atalhos ocupados: '+unavailable.join(', ')+'. Use os botões do painel.'});
+   if(!selftest)for(const action of actions)registerAction(globalShortcut,prefs,shortcutCallbacks,action,prefs[action]);
+   if(!selftest)publish({unavailableShortcuts:shortcutAvailability()});
    if(selftest){try{await syntheticCheck();app.exit(0);}catch(e){console.error('SELFTEST FAILED:',e);app.exit(1);}}
  }).catch(e=>{console.error(e);app.exit(1);});
 }
